@@ -1011,7 +1011,7 @@ function refreshRow(z){const el=[...$('slrows').querySelectorAll('[data-row]')].
 
 /* saving: this browser always, plus a shared copy both players read and write.
    Each case carries its own time (u): two sheets merge case by case, the newer one wins. */
-const SYNC_URL='__SYNC_URL__';
+const SYNC_URL='https://bb2-soullink-default-rtdb.europe-west1.firebasedatabase.app/';
 function merge(A,B){const M=fix(Object.assign(blank(),JSON.parse(JSON.stringify(A))));B=fix(Object.assign(blank(),B));
  [0,1].forEach(i=>{if(((B.pu||[])[i]||0)>((M.pu||[])[i]||0)){M.p[i]=B.p[i];M.pu[i]=B.pu[i]}});
  Object.keys(B.r||{}).forEach(z=>{M.r[z]=M.r[z]||[{},{}];[0,1].forEach(i=>{const b=(B.r[z]||[])[i]||{},m=M.r[z][i]||{};if((b.u||0)>(m.u||0))M.r[z][i]=b})});
