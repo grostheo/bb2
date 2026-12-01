@@ -876,21 +876,22 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-tier-pick]
 </script>
 <script>
 {
-/* images come in packs (p/N.json), loaded as they scroll near */
+/* images come in packs (p/N.json): each tab's pictures load when the tab opens */
 {const P={},done=new WeakSet;
- const pack=n=>P[n]||(P[n]=fetch('p/'+n+'.json').then(r=>r.json()).catch(()=>({})));
- const load=img=>{if(done.has(img))return;done.add(img);const v=img.getAttribute('data-p')||'',i=v.indexOf(':');if(i<0)return;
-  pack(v.slice(0,i)).then(m=>{const u=m[v.slice(i+1)];if(u)img.src=u})};
- const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){io.unobserve(e.target);load(e.target)}}),{rootMargin:'1200px 0px'});
- const watch=r=>{if(r.matches&&r.matches('img[data-p]'))io.observe(r);if(r.querySelectorAll)r.querySelectorAll('img[data-p]').forEach(x=>io.observe(x))};
- watch(document.body);
- new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType===1)watch(n)}))).observe(document.body,{childList:true,subtree:true})}
+ const pack=n=>P[n]||(P[n]=fetch(new URL('p/'+n+'.json',location.href)).then(r=>r.json()).catch(()=>{delete P[n];return{}}));
+ const load=img=>{if(done.has(img))return;const v=img.getAttribute('data-p')||'',i=v.indexOf(':');if(i<0)return;done.add(img);
+  pack(v.slice(0,i)).then(m=>{const u=m[v.slice(i+1)];if(u)img.src=u;else done.delete(img)})};
+ const fill=r=>{if(!r||!r.querySelectorAll)return;if(r.matches&&r.matches('img[data-p]'))load(r);r.querySelectorAll('img[data-p]').forEach(load)};
+ const open=()=>document.querySelectorAll('main:not([hidden])').forEach(fill);
+ open();document.addEventListener('click',e=>{if(e.target.closest('[data-tab],[data-phase-pick],[data-starter-pick],[data-pick],[data-season-pick],[data-tier-pick]'))setTimeout(open,30)});
+ new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType===1&&!n.closest('main[hidden]'))fill(n)}))).observe(document.body,{childList:true,subtree:true})}
 
 /* ---------- sticky bar height ---------- */
 const bar=document.querySelector('.topbar');
 const setH=()=>document.documentElement.style.setProperty('--topbar-h',(bar?bar.offsetHeight:100)+'px');
 setH();addEventListener('resize',setH);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const imgA=v=>v&&v.includes('/')?`src="${esc(v)}"`:`data-p="${esc(v)}"`;
 const PH={pre:'Unova · avant la Ligue',post:'Unova · après la Ligue',johto:'Johto'};
 
 /* ---------- zone index on the left (Wild, Trainers, Venues) ---------- */
@@ -932,11 +933,12 @@ const root=document.getElementById('soullink');
 const zones=[],zmons={};
 document.querySelectorAll('#wild section.route').forEach(s=>{const h=s.querySelector('h2');if(!h)return;const n=h.childNodes[0].textContent.trim();
  if(!zmons[n]){zmons[n]=new Map();zones.push({n,ph:(s.dataset.phase||'pre').split(' ')[0]})}
- s.querySelectorAll('ol>li').forEach(li=>{const nm=li.querySelector('.name'),im=li.querySelector('img');if(nm&&!zmons[n].has(nm.textContent))zmons[n].set(nm.textContent,im?im.getAttribute('data-p'):'')})});
+ s.querySelectorAll('ol>li').forEach(li=>{const nm=li.querySelector('.name'),im=li.querySelector('img');if(nm&&!zmons[n].has(nm.textContent))zmons[n].set(nm.textContent,im?(im.getAttribute('data-p')||im.getAttribute('src')):'')})});
 /* the Pokédex: name, key, sprite */
 const dex=[...document.querySelectorAll('.dextable tr[data-k]')].map(r=>{const im=r.querySelector('.dic img'),nm=r.querySelector('.dnm');
- return{k:r.dataset.k,n:nm?nm.childNodes[0].textContent.trim():'',f:nm&&nm.querySelector('small')?nm.querySelector('small').textContent:'',im:im?im.getAttribute('data-p'):'',d:(r.querySelector('.dno')||{}).textContent||''}}).filter(x=>x.n);
+ return{k:r.dataset.k,n:nm?nm.childNodes[0].textContent.trim():'',f:nm&&nm.querySelector('small')?nm.querySelector('small').textContent:'',im:im?(im.getAttribute('data-p')||im.getAttribute('src')):'',d:(r.querySelector('.dno')||{}).textContent||''}}).filter(x=>x.n);
 const byName=new Map(dex.map(d=>[d.n,d])),byKey=new Map(dex.map(d=>[d.k,d]));
+zmons.Starter=new Map(['Snivy','Tepig','Oshawott'].filter(n=>byName.has(n)).map(n=>[n,byName.get(n).im]));
 const keyOf=n=>{const d=byName.get(n)||byName.get(String(n).replace(/^(Spring|Summer|Autumn|Winter) /,''));return d?d.k:''};
 /* evolutions, from the Pokédex data (Mega Evolutions and Gigantamax left out) */
 let EV=null;
@@ -947,7 +949,7 @@ function evos(k){if(!k)return[];if(!EV){EV={};try{const D=JSON.parse(document.ge
 const KEY='soullink-v1';
 const blank=()=>({p:['Joueur 1','Joueur 2'],pu:[0,0],r:{},x:[],t:0});
 const now=()=>Date.now();
-const fix=v=>{Object.values(v.r||{}).forEach(p=>p.forEach(s=>{if(s&&s.st==='caught')s.st='';if(s&&s.sp&&!s.k)s.k=keyOf(s.sp)}));return v};
+const fix=v=>{Object.values(v.r||{}).forEach(p=>p.forEach(s=>{if(s&&s.st==='caught')s.st='';if(s&&s.sp&&!s.k)s.k=keyOf(s.sp);if(s&&s.sp&&!s.im){const d=byKey.get(s.k)||byName.get(s.sp);if(d)s.im=d.im}}));return v};
 let S=blank();
 try{const v=JSON.parse(localStorage.getItem(KEY)||'null');if(v&&v.r)S=fix(Object.assign(blank(),v))}catch(e){}
 const slot=(z,i)=>{S.r[z]=S.r[z]||[{},{}];return S.r[z][i]};
@@ -969,8 +971,9 @@ root.innerHTML=`
 <div class="sltable">
  <div class="slcols">
   <div class="slch0">Zone</div>
-  <div class="slch"><input id="slp0" data-p="0" maxlength="24" aria-label="Pseudo du joueur 1"><div class="slstats" data-s="0"></div></div>
-  <div class="slch"><input id="slp1" data-p="1" maxlength="24" aria-label="Pseudo du joueur 2"><div class="slstats" data-s="1"></div></div>
+  <div class="slch"><input id="slp0" data-p="0" maxlength="24" aria-label="Pseudo du joueur 1"></div>
+  <div class="slch"><input id="slp1" data-p="1" maxlength="24" aria-label="Pseudo du joueur 2"></div>
+  <div class="slsum" id="slsum"></div>
   <div class="slch0">Lien</div>
  </div>
  <div id="slrows"></div>
@@ -985,10 +988,10 @@ function pair(z){const a=slot(z,0),b=slot(z,1);
  if(a.sp||b.sp)return['half','En attente'];return['','']}
 function cell(z,i){const s=slot(z,i),ev=s.sp&&!s.st&&evos(s.k).length;
  return `<div class="slp ${s.st||''} ${s.sp?'has':''}" data-z="${esc(z)}" data-i="${i}">
- <button class="slsp" data-choose title="${s.sp?'Changer de Pokémon':'Choisir le Pokémon'}">${s.im?`<img data-p="${esc(s.im)}" alt="">`:'<span>+</span>'}</button>
+ <button class="slsp" data-choose title="${s.sp?'Changer de Pokémon':'Choisir le Pokémon'}">${s.im?`<img ${imgA(s.im)} alt="">`:'<span>+</span>'}</button>
  <div class="slmid">${s.sp?`<b class="slname">${esc(s.sp)}</b><input class="slnick" data-nick placeholder="Surnom" maxlength="16" value="${esc(s.nk||'')}">`:''}</div>
  <div class="slact">${ev?`<button class="slevo" data-evo title="Faire évoluer">Évoluer</button>`:''}
- <button class="slko" data-st="miss" aria-pressed="${s.st==='miss'}" title="Rien capturé dans cette zone">KO</button>
+ <button class="slko" data-st="miss" aria-pressed="${s.st==='miss'}" title="Rien capturé ou Pokémon en fuite">KO / Fuite</button>
  <button class="slskull" data-st="dead" aria-pressed="${s.st==='dead'}" title="Mort">${SKULL}</button></div></div>`}
 function rowHtml(r,i){const [c,l]=pair(r.id);
  return `<div class="slrow ${c==='dead'?'isdead':''} ${c?'done':''}" data-row="${esc(r.id)}"><div class="slz"><small>${i}</small><b>${esc(r.n)}</b>${r.del?`<button data-del="${esc(r.del)}" title="Supprimer la ligne">✕</button>`:''}</div>
@@ -1002,9 +1005,9 @@ function render(){
   h+=rowHtml(r,n)});
  $('slrows').innerHTML=h||'<p class="zempty" style="padding:16px">Rien ne correspond.</p>';
  head()}
-function head(){[0,1].forEach(i=>{const inp=$('slp'+i);if(document.activeElement!==inp)inp.value=S.p[i]||'';
- let a=0,d=0,m=0;Object.values(S.r).forEach(x=>{const s=x[i]||{};if(s.st==='dead')d++;else if(s.st==='miss')m++;else if(s.sp)a++});
- root.querySelector(`[data-s="${i}"]`).innerHTML=`<b class="a">${a} en vie</b><b class="d">${d} mort${d>1?'s':''}</b><b>${m} KO</b>`})}
+function head(){[0,1].forEach(i=>{const inp=$('slp'+i);if(document.activeElement!==inp)inp.value=S.p[i]||''});
+ let left=0,a=0,d=0;rowsAll().forEach(r=>{const c=pair(r.id)[0];if(c==='linked')a++;else if(c==='dead')d++;else if(c!=='lost')left++});
+ $('slsum').innerHTML=`<b>${left} zone${left>1?'s':''} restante${left>1?'s':''}</b><b class="a">${a} en vie</b><b class="d">${d} mort${d>1?'s':''}</b>`}
 function refreshRow(z){const el=[...$('slrows').querySelectorAll('[data-row]')].find(x=>x.dataset.row===z);if(!el)return render();
  const n=el.querySelector('.slz small').textContent;const r=rowsAll().find(x=>x.id===z);
  const t=document.createElement('div');t.innerHTML=rowHtml(r,n);el.replaceWith(t.firstElementChild);head()}
@@ -1064,7 +1067,7 @@ $('slreset').addEventListener('click',e=>{if(!armed){armed=true;e.currentTarget.
 const pop=document.createElement('div');pop.className='slpop';pop.hidden=true;
 pop.innerHTML='<input type="search" placeholder="Filtrer…" aria-label="Filtrer"><div class="lst"></div>';document.body.appendChild(pop);
 const pin=pop.querySelector('input'),plst=pop.querySelector('.lst');let cur=null;
-function opt(n,im,tag,k){return `<button class="o" data-n="${esc(n)}" data-im="${esc(im)}" data-k="${esc(k||'')}"><span class="i">${im?`<img data-p="${esc(im)}" alt="">`:''}</span><span class="t">${esc(n)}${tag?`<small>${esc(tag)}</small>`:''}</span></button>`}
+function opt(n,im,tag,k){return `<button class="o" data-n="${esc(n)}" data-im="${esc(im)}" data-k="${esc(k||'')}"><span class="i">${im?`<img ${imgA(im)} alt="">`:''}</span><span class="t">${esc(n)}${tag?`<small>${esc(tag)}</small>`:''}</span></button>`}
 function fill(){const w=pin.value.trim().toLowerCase();let h='';
  if(cur.mode==='evo'){const l=evos(slot(cur.z,cur.i).k).filter(t=>!w||t.n.toLowerCase().includes(w));
   h='<h5>Évolue en…</h5>'+(l.length?l.map(t=>opt(t.n,t.im,t.how,t.k)).join(''):'<p class="none">Aucune évolution.</p>')}
